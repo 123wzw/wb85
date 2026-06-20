@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON 解析器性能比拼</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>🔥 JSON 解析器性能比拼</h1>
+      <p class="subtitle">对比原生 JavaScript、C++ WASM 手写解析器、simdjson WASM 的解析性能与内存占用</p>
+    </header>
+
+    <main class="main-content">
+      <section class="input-section">
+        <div class="section-header">
+          <h2>JSON 输入</h2>
+          <div class="sample-buttons">
+            <button id="loadSmall" class="btn btn-secondary">加载小样本 (1KB)</button>
+            <button id="loadMedium" class="btn btn-secondary">加载中样本 (100KB)</button>
+            <button id="loadLarge" class="btn btn-secondary">加载大样本 (1MB)</button>
+          </div>
+        </div>
+        <textarea 
+          id="jsonInput" 
+          class="json-input"
+          placeholder='在这里粘贴 JSON 字符串，例如: {"name": "test", "value": 123}'
+          spellcheck="false"
+        ></textarea>
+        <div class="input-stats">
+          <span id="charCount">字符数: 0</span>
+          <span id="sizeInfo">大小: 0 KB</span>
+        </div>
+      </section>
+
+      <section class="control-section">
+        <button id="runBenchmark" class="btn btn-primary btn-large">🚀 开始性能测试</button>
+        <div class="iterations-control">
+          <label for="iterations">迭代次数:</label>
+          <select id="iterations">
+            <option value="1">1 次</option>
+            <option value="5">5 次</option>
+            <option value="10" selected>10 次</option>
+            <option value="50">50 次</option>
+            <option value="100">100 次</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="resultsSection" class="results-section hidden">
+        <h2>📊 测试结果</h2>
+        
+        <div class="summary-tabs">
+          <button class="tab-btn active" data-tab="time">⏱️ 耗时</button>
+          <button class="tab-btn" data-tab="memory">💾 内存</button>
+        </div>
+
+        <div class="tab-content active" id="tab-time">
+          <div class="results-summary">
+            <div class="summary-card native">
+              <div class="card-title">原生 JSON.parse</div>
+              <div class="card-value" id="nativeTime">-</div>
+              <div class="card-unit">ms</div>
+            </div>
+            <div class="summary-card wasm">
+              <div class="card-title">C++ WASM 手写</div>
+              <div class="card-value" id="wasmTime">-</div>
+              <div class="card-unit">ms</div>
+            </div>
+            <div class="summary-card simd">
+              <div class="card-title">simdjson WASM</div>
+              <div class="card-value" id="simdTime">-</div>
+              <div class="card-unit">ms</div>
+            </div>
+          </div>
+
+          <div class="comparison-chart">
+            <h3>性能对比 (越低越好)</h3>
+            <div class="bar-chart" id="barChart">
+              <div class="bar-row">
+                <span class="bar-label">JSON.parse</span>
+                <div class="bar-track">
+                  <div class="bar-fill native-bar" id="nativeBar" style="width: 0%"></div>
+                </div>
+                <span class="bar-value" id="nativeBarValue">-</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">C++ WASM</span>
+                <div class="bar-track">
+                  <div class="bar-fill wasm-bar" id="wasmBar" style="width: 0%"></div>
+                </div>
+                <span class="bar-value" id="wasmBarValue">-</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">simdjson</span>
+                <div class="bar-track">
+                  <div class="bar-fill simd-bar" id="simdBar" style="width: 0%"></div>
+                </div>
+                <span class="bar-value" id="simdBarValue">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-content" id="tab-memory">
+          <div class="results-summary">
+            <div class="summary-card native">
+              <div class="card-title">原生 JSON.parse</div>
+              <div class="card-value card-value-small" id="nativeMemory">-</div>
+              <div class="card-unit">内存占用</div>
+            </div>
+            <div class="summary-card wasm">
+              <div class="card-title">C++ WASM 手写</div>
+              <div class="card-value card-value-small" id="wasmMemory">-</div>
+              <div class="card-unit">内存占用</div>
+            </div>
+            <div class="summary-card simd">
+              <div class="card-title">simdjson WASM</div>
+              <div class="card-value card-value-small" id="simdMemory">-</div>
+              <div class="card-unit">内存占用</div>
+            </div>
+          </div>
+
+          <div class="comparison-chart">
+            <h3>内存占用对比 (越低越好)</h3>
+            <div class="bar-chart memory-chart" id="memoryChart">
+              <div class="bar-row">
+                <span class="bar-label">JSON.parse</span>
+                <div class="bar-track">
+                  <div class="bar-fill native-bar" id="nativeMemBar" style="width: 0%"></div>
+                </div>
+                <span class="bar-value" id="nativeMemBarValue">-</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">C++ WASM</span>
+                <div class="bar-track">
+                  <div class="bar-fill wasm-bar" id="wasmMemBar" style="width: 0%"></div>
+                </div>
+                <span class="bar-value" id="wasmMemBarValue">-</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">simdjson</span>
+                <div class="bar-track">
+                  <div class="bar-fill simd-bar" id="simdMemBar" style="width: 0%"></div>
+                </div>
+                <span class="bar-value" id="simdMemBarValue">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flamegraph-section">
+          <h3>🔥 C++ WASM 解析器火焰图</h3>
+          <p class="flamegraph-hint">展示 C++ WASM 解析器各阶段耗时占比（悬停表格中的异常数据可高亮对应指标）</p>
+          <div class="flamegraph-container" id="flamegraphContainer">
+            <div class="flamegraph-stack">
+              <div class="flamegraph-bar total-bar">
+                <div class="flamegraph-label">
+                  <span class="phase-name">总耗时</span>
+                  <span class="phase-time" id="flameTotalTime">-</span>
+                </div>
+              </div>
+              <div class="flamegraph-split">
+                <div class="flamegraph-bar tokenize-bar" id="tokenizeBar" style="width: 0%">
+                  <div class="flamegraph-label">
+                    <span class="phase-name">词法分析</span>
+                    <span class="phase-time" id="tokenizeTime">-</span>
+                  </div>
+                </div>
+                <div class="flamegraph-bar parse-bar" id="parseBar" style="width: 0%">
+                  <div class="flamegraph-label">
+                    <span class="phase-name">语法解析</span>
+                    <span class="phase-time" id="parseTime">-</span>
+                  </div>
+                </div>
+                <div class="flamegraph-bar build-bar" id="buildBar" style="width: 0%">
+                  <div class="flamegraph-label">
+                    <span class="phase-name">对象构建</span>
+                    <span class="phase-time" id="buildTime">-</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="flamegraph-legend">
+              <div class="legend-item">
+                <span class="legend-color tokenize-color"></span>
+                <span>词法分析 (Tokenizer)</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-color parse-color"></span>
+                <span>语法解析 (Parser)</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-color build-color"></span>
+                <span>对象构建 (Build)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="details-section">
+          <h3>📋 详细数据（悬停查看高亮，异常数据标红）</h3>
+          <div class="details-table-container">
+            <table class="details-table interactive-table" id="detailsTable">
+              <thead>
+                <tr>
+                  <th>解析器</th>
+                  <th>平均耗时 (ms)</th>
+                  <th>最小 (ms)</th>
+                  <th>最大 (ms)</th>
+                  <th>标准差</th>
+                  <th>吞吐量 (MB/s)</th>
+                  <th>相对速度</th>
+                  <th>内存占用</th>
+                  <th>内存效率</th>
+                </tr>
+              </thead>
+              <tbody id="detailsBody">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="status-section">
+          <div class="status-message" id="statusMessage"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>使用 C++ 手写递归下降解析器 + Emscripten WASM + simdjson 构建</p>
+    </footer>
+  </div>
+
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
